@@ -30,6 +30,11 @@ RUN npm ci --ignore-scripts
 COPY tsconfig.json ./
 COPY src/ ./src/
 RUN npm run build
+# Drop dev dependencies before the runtime stage copies node_modules.
+# The build needs typescript etc., the running server does not, and the
+# old Dockerfile copied the full node_modules into the final image,
+# which is why it was ~500 MB. This keeps only production dependencies.
+RUN npm prune --omit=dev
 
 FROM node:22-slim@sha256:43ac6c60b8f89723f746e8a92ce91abd5017e627ce1ddfe4238355d3a30b772c
 WORKDIR /app
