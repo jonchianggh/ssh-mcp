@@ -1,0 +1,71 @@
+# Build ssh-mcp Docker image (linux/arm64 only)
+#
+# No amd64 build: it would double the QEMU build time for an image
+# the target host can never run.
+#
+# How to use:
+#   1. Put this file at .github/workflows/docker-build.yml
+#   2. Push to main, or run it manually from Actions -> Build Docker image
+#      -> Run workflow. No secrets to set: it uses the built-in GITHUB_TOKEN
+#      to push to ghcr.io/jonchianggh/ssh-mcp
+#   3. Pull it where it will run:  docker pull ghcr.io/jonchianggh/ssh-mcp:latest
+#
+# Upstream Dockerfile is already multi-arch (node:22-slim digest is a
+# multi-platform OCI index), so no Dockerfile change is needed.
+# QEMU emulates arm64 on the amd64 GitHub runner - expect 10-20 min
+# for the first build, faster afterwards thanks to the GHA cache.
+
+name: Build Docker image (arm64)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile"
+      - "package.json"
+      - "package-lock.json"
+      - "src/**"
+      - "tsconfig.json"
+      - "config.default.toml"
+      - ".github/workflows/docker-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU (for linux/arm64 on an amd64 runner)
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push (arm64 only)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/arm64
+          push: true
+          provenance: false
+          tags: |
+            ghcr.io/jonchianggh/ssh-mcp:latest
+            ghcr.io/jonchianggh/ssh-mcp:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
